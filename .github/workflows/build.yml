@@ -1,0 +1,65 @@
+name: Build Logic 2 Single-Wire Analyzer (.dll)
+
+on:
+  push:
+    branches: [main, master]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    name: Build Windows x64 DLL & Run Tests
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (MSVC x64)
+        run: |
+          cmake -B ${{ github.workspace }}/build -A x64 -DBUILD_ANALYZER_PLUGIN=ON -DBUILD_TESTS=ON
+
+      - name: Build Release DLL & Unit Tests
+        run: |
+          cmake --build ${{ github.workspace }}/build --config Release
+
+      - name: Run Decoder Unit Tests
+        run: |
+          ctest --test-dir ${{ github.workspace }}/build -C Release --output-on-failure
+
+      - name: Stage Release Package
+        shell: pwsh
+        run: |
+          $dllPath = "${{ github.workspace }}/build/Analyzers/Release/SingleWireAnalyzer.dll"
+          if (-not (Test-Path $dllPath)) {
+            Write-Error "Expected DLL not found at $dllPath"
+            exit 1
+          }
+          $stageDir = "${{ github.workspace }}/dist"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+          Copy-Item $dllPath -Destination $stageDir
+          Copy-Item "${{ github.workspace }}/README.md" -Destination $stageDir
+          Compress-Archive -Path "$stageDir/*" -DestinationPath "${{ github.workspace }}/SingleWireAnalyzer-windows-x64.zip" -Force
+          Get-ChildItem $stageDir
+
+      - name: Upload Windows x64 DLL Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SingleWireAnalyzer-windows-x64
+          path: |
+            ${{ github.workspace }}/build/Analyzers/Release/SingleWireAnalyzer.dll
+            ${{ github.workspace }}/README.md
+
+      - name: Create GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ github.workspace }}/SingleWireAnalyzer-windows-x64.zip
+            ${{ github.workspace }}/build/Analyzers/Release/SingleWireAnalyzer.dll

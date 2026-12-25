@@ -1,0 +1,17 @@
+build/
+out/
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+*.dll
+*.so
+*.dylib
+*.exe
+*.pdb
+*.ilk
+*.obj
+compile_commands.json
+.DS_Store
